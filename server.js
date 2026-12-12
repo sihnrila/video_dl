@@ -692,9 +692,14 @@ app.get('/api/soop-vods', async (req, res) => {
   try {
     let cached = soopVodCache.get(stationId)
     if (!cached || Date.now() - cached.fetchedAt > SOOP_VOD_CACHE_TTL) {
-      const vodUrl = `https://www.sooplive.com/station/${stationId}/vod`
-      const data = await runYtDlpJson(['--flat-playlist', '-J', '--no-warnings', vodUrl])
-      const entries = (data.entries || []).map(e => ({ id: String(e.id), title: e.title, url: e.url }))
+      // 숲 API는 'all' 목록을 비워서 돌려주는 경우가 있고(다시보기는 'review'에만 있음),
+      // 그러면 채널 VOD가 항상 0개로 보이므로 비어 있으면 review로 한 번 더 조회한다.
+      const fetchEntries = async suffix => {
+        const data = await runYtDlpJson(['--flat-playlist', '-J', '--no-warnings', `https://www.sooplive.com/station/${stationId}/vod${suffix}`])
+        return (data.entries || []).map(e => ({ id: String(e.id), title: e.title, url: e.url }))
+      }
+      let entries = await fetchEntries('')
+      if (!entries.length) entries = await fetchEntries('/review')
       cached = { entries, fetchedAt: Date.now() }
       soopVodCache.set(stationId, cached)
     }
